@@ -32,6 +32,16 @@ class AssemblyChecks(unittest.TestCase):
         loaded = assemble.load_config(self.config_path, resume=True)
         self.assertEqual(loaded['work_dir'], self.root / 'work_dir')
 
+    def test_host_tool_overrides_are_optional(self):
+        self.config.update(android_sdk='android-sdk', java='jdk/bin/java',
+                           gradle='gradle/bin/gradle', build_python='python/bin/python3.11',
+                           zipalign='sdk/zipalign', apksigner='sdk/apksigner',
+                           gradle_offline=False)
+        write_json(self.config_path, self.config)
+        loaded = assemble.load_config(self.config_path)
+        self.assertEqual(loaded['java'], (self.root / 'jdk/bin/java').resolve())
+        self.assertFalse(loaded['gradle_offline'])
+
     def test_corrupt_cached_resource_is_rejected(self):
         payload = b'synthetic audio payload'
         digest = hashlib.sha256(payload).hexdigest()

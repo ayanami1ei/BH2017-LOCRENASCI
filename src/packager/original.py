@@ -6,26 +6,32 @@ from pathlib import Path
 import shutil
 import sys
 from .core import ROOT, BuildError, build as build_data, read_json, write_json, now
+from .host_tools import PATH_KEYS as HOST_PATH_KEYS, resolve_toolchain
 
 PATHS = ('client19', 'client24', 'resources7x', 'supplements', 'tools_root', 'zig', 'keystore',
          'ffmpeg', 'voice_decoder', 'work_dir')
+PATH_KEYS = PATHS + HOST_PATH_KEYS
 
 
 def load_config(path):
     value = read_json(path)
-    allowed = set(PATHS) | {'schema', 'mode', 'key_alias', 'wheelhouse', 'extra_videos'}
+    allowed = set(PATH_KEYS) | {'schema', 'mode', 'key_alias', 'wheelhouse', 'extra_videos', 'gradle_offline'}
     if value.get('schema') != 1 or value.get('mode') != 'original-inputs' or set(value) - allowed:
         raise BuildError('Use mode=original-inputs with explicit input and tool paths')
     result = dict(value)
-    for key in PATHS + tuple(k for k in ('wheelhouse', 'extra_videos') if value.get(k)):
+    for key in PATH_KEYS + tuple(k for k in ('wheelhouse', 'extra_videos') if value.get(k)):
         if not value.get(key):
+            if key in HOST_PATH_KEYS and key not in value:
+                continue
             raise BuildError('Missing input/tool path: ' + key)
+        if not isinstance(value[key], str):
+            raise BuildError('Input/tool path must be a string: ' + key)
         result[key] = Path(os.path.abspath(path.resolve().parent / value[key]))
     work = result['work_dir'].resolve()
     if work == ROOT or (work.is_relative_to(ROOT) and not work.is_relative_to(ROOT / 'work')):
         raise BuildError('Build output must be separate from the source tree')
-    for key in PATHS:
-        if key != 'work_dir' and result[key].resolve().is_relative_to(work):
+    for key in PATH_KEYS:
+        if key != 'work_dir' and result.get(key) and result[key].resolve().is_relative_to(work):
             raise BuildError('Build output cannot contain an input: ' + key)
     for name in ('BH3_KEYSTORE_PASSWORD', 'BH3_KEY_PASSWORD'):
         if not os.environ.get(name):
@@ -114,14 +120,13 @@ def build(config, reuse_data=None, resume=False):
         stage('apk-compose', lambda: compose(config['client19'], host, work / 'native/libil2cpp.so',
             work / 'unsigned.apk', work / 'embedded', prefab, supplemental_root / 'images/launcher/app-icon.png',
             unity_overrides=work / 'unity-overrides', audio_override=work / 'v030-audio.pck'))
-        tools = config['tools_root'] / 'sdk/build-tools/35.0.0'
-        java = next((config['tools_root'] / 'jdk').glob('*/bin/java.exe'))
+        toolchain = resolve_toolchain(config['tools_root'], config)
         env = os.environ.copy()
-        env['JAVA_HOME'] = str(java.parents[1])
-        stage('align', lambda: run_command([tools / 'zipalign.exe', '-f', '-p', '4', work / 'unsigned.apk', work / 'aligned.apk'], work, 'zipalign', env))
-        stage('sign', lambda: run_command([tools / 'apksigner.bat', 'sign', '--ks', config['keystore'], '--ks-key-alias', config['key_alias'],
+        env['JAVA_HOME'] = str(toolchain['java_home'])
+        stage('align', lambda: run_command([toolchain['zipalign'], '-f', '-p', '4', work / 'unsigned.apk', work / 'aligned.apk'], work, 'zipalign', env))
+        stage('sign', lambda: run_command([toolchain['apksigner'], 'sign', '--ks', config['keystore'], '--ks-key-alias', config['key_alias'],
             '--ks-pass', 'env:BH3_KEYSTORE_PASSWORD', '--key-pass', 'env:BH3_KEY_PASSWORD', '--out', work / 'candidate.apk', work / 'aligned.apk'], work, 'sign', env))
-        stage('verify-signature', lambda: run_command([tools / 'apksigner.bat', 'verify', work / 'candidate.apk'], work, 'verify-signature', env))
+        stage('verify-signature', lambda: run_command([toolchain['apksigner'], 'verify', work / 'candidate.apk'], work, 'verify-signature', env))
         receipt.pop('error', None)
         receipt.update(status='success', finished_utc=now(), apk='candidate.apk')
         write_json(work / 'original-build.json', receipt)

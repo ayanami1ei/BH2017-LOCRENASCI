@@ -72,6 +72,8 @@ GUI操作、四项签名填写及输出位置见[桌面构建器](desktop-builde
 python -B -m packager build --target apk --config configs/packager-original.example.json
 ```
 
+命令行会按当前平台解析JDK、Gradle、Android build-tools和Chaquopy构建Python。Linux可从[`configs/packager-original-linux.example.json`](../configs/packager-original-linux.example.json)开始，显式填写`android_sdk`、`java`、`gradle`、`build_python`、`zipalign`和`apksigner`；首次准备Gradle依赖时可设`gradle_offline: false`。该路径尚待完整输入构建与实机安装验收，正式发布前应按对应版本重新验证。
+
 命令行输出在所配`work_dir`中：
 
 ```text

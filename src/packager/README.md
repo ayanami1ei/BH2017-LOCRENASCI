@@ -51,6 +51,8 @@ logs/                           编译及转换日志
 
 `tools_root`包含 `jdk/`、`sdk/`、`gradle/gradle-8.9/`、`gradle-user/`、`android-user/` 和 `python311/tools/python.exe`。Windows上的Gradle工具路径使用本地或映射盘符。工具链及Gradle依赖需预先准备；工具不属于游戏输入。
 
+命令行的宿主工具解析不再绑定 `.exe` / `.bat` 后缀。Windows仍使用上述`tools_root`布局；Linux等平台可在配置中显式填写`android_sdk`、`java`、`gradle`、`build_python`、`zipalign`和`apksigner`，也可把工具按对应平台文件名放入相同目录。示例见[`configs/packager-original-linux.example.json`](../../configs/packager-original-linux.example.json)。首次联网准备Gradle缓存时可设`gradle_offline: false`，缓存齐备后应恢复离线构建。Linux完整输入构建和实机安装尚待验收，不应仅凭本段声明发布兼容性。
+
 签名密码通过环境变量 `BH3_KEYSTORE_PASSWORD` 和 `BH3_KEY_PASSWORD` 提供。保留自己的签名密钥用于覆盖升级。
 
 可选 `wheelhouse` 指向完整的Android Python离线依赖集合；运行环境使用Python3.11、numpy1.26.2、tzdata2025.2。未设置时按Chaquopy配置解析依赖，详见[官方说明](https://chaquo.com/chaquopy/doc/current/android.html#requirements)。

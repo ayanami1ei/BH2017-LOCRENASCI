@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "mode": "original-inputs",
+  "client19": "../inputs/client-1.9.apk",
+  "client24": "../inputs/client-2.4.apk",
+  "resources7x": "../inputs/resources-7x/StreamingAssets",
+  "tools_root": "../tools/android",
+  "android_sdk": "/opt/android-sdk",
+  "java": "/usr/lib/jvm/java-17-openjdk/bin/java",
+  "gradle": "../tools/android/gradle/gradle-8.9/bin/gradle",
+  "build_python": "/usr/bin/python3.11",
+  "zipalign": "/opt/android-sdk/build-tools/35.0.0/zipalign",
+  "apksigner": "/opt/android-sdk/build-tools/35.0.0/apksigner",
+  "gradle_offline": false,
+  "zig": "../tools/zig/zig",
+  "ffmpeg": "/usr/bin/ffmpeg",
+  "voice_decoder": "../tools/vgmstream/vgmstream-cli",
+  "keystore": "../keys/builder.jks",
+  "key_alias": "builder",
+  "work_dir": "../work/original-build",
+  "supplements": "../inputs/supplements.zip"
+}

@@ -13,6 +13,7 @@ import sys
 import zipfile
 
 from .core import ROOT, BuildError, digest, read_json, safe_relative, write_json, now
+from .host_tools import PATH_KEYS as HOST_PATH_KEYS, resolve_toolchain
 
 
 READY_RECORDS = {
@@ -22,18 +23,22 @@ READY_RECORDS = {
 }
 PATH_KEYS = ('client19', 'reference_runtime', 'resource_ledger', 'resource_root', 'native',
              'tools_root', 'zig', 'keystore', 'work_dir', 'supplements')
+CONFIG_PATH_KEYS = PATH_KEYS + HOST_PATH_KEYS
 
 
 def load_config(path, resume=False):
     data = read_json(path)
     if data.get('schema') != 1 or data.get('mode') != 'reference-artifacts':
         raise BuildError('This command requires explicit mode=reference-artifacts')
-    allowed = set(PATH_KEYS) | {'schema', 'mode', 'key_alias', 'resource_ledger_sha256', 'wheelhouse'}
+    allowed = set(CONFIG_PATH_KEYS) | {'schema', 'mode', 'key_alias', 'resource_ledger_sha256',
+                                       'wheelhouse', 'gradle_offline'}
     if set(data) - allowed:
         raise BuildError('Unknown assembly configuration keys')
     result = dict(data)
-    for key in PATH_KEYS:
+    for key in CONFIG_PATH_KEYS:
         if not isinstance(data.get(key), str) or not data[key]:
+            if key in HOST_PATH_KEYS and key not in data:
+                continue
             raise BuildError('Missing assembly path: ' + key)
         lexical = path.resolve().parent / data[key]
         result[key] = Path(os.path.abspath(lexical)) if key == 'tools_root' else lexical.resolve()
@@ -41,8 +46,8 @@ def load_config(path, resume=False):
         raise BuildError('Choose a new assembly work_dir')
     if result['work_dir'] == ROOT or (result['work_dir'].is_relative_to(ROOT) and not result['work_dir'].is_relative_to(ROOT / 'work')):
         raise BuildError('Assembly output inside the source tree must be under work/')
-    for key in PATH_KEYS:
-        if key != 'work_dir' and (result[key] == result['work_dir'] or result[key].is_relative_to(result['work_dir'])):
+    for key in CONFIG_PATH_KEYS:
+        if key != 'work_dir' and result.get(key) and (result[key] == result['work_dir'] or result[key].is_relative_to(result['work_dir'])):
             raise BuildError('Assembly output would contain an input')
     if not result.get('key_alias') or len(result.get('resource_ledger_sha256', '')) != 64:
         raise BuildError('Explicit signing alias and resource ledger fingerprint are required')
@@ -204,22 +209,22 @@ def compile_host(config, work, launcher_art=None):
     run_command([config['zig'], 'cc', '-target', 'arm-linux-musleabi', '-shared', '-nostdlib',
         '-fPIC', '-Os', '-fomit-frame-pointer', '-fno-stack-protector', project / 'native/paths.c',
         '-o', libraries / 'libserver19paths.so'], work, 'native-path-bridge')
-    tools = config['tools_root']
-    jdks = list((tools / 'jdk').glob('*/bin/java.exe'))
-    if len(jdks) != 1:
-        raise BuildError('Expected one JDK under tools_root/jdk')
+    toolchain = resolve_toolchain(config['tools_root'], config)
     env = os.environ.copy()
-    env.update(JAVA_HOME=str(jdks[0].parents[1]), ANDROID_HOME=str(tools / 'sdk'),
-        ANDROID_USER_HOME=str(tools / 'android-user'), GRADLE_USER_HOME=str(tools / 'gradle-user'),
-        SERVER19_BUILD_PYTHON=str(tools / 'python311/tools/python.exe'), PYTHONDONTWRITEBYTECODE='1')
+    env.update(JAVA_HOME=str(toolchain['java_home']), ANDROID_HOME=str(toolchain['android_sdk']),
+        ANDROID_USER_HOME=str(toolchain['android_user']), GRADLE_USER_HOME=str(toolchain['gradle_user']),
+        SERVER19_BUILD_PYTHON=str(toolchain['build_python']), PYTHONDONTWRITEBYTECODE='1')
     if config.get('wheelhouse'):
         env['BH3_PYTHON_WHEELHOUSE'] = str(config['wheelhouse'])
         env['PIP_NO_INDEX'] = '1'
         env['PIP_FIND_LINKS'] = str(config['wheelhouse'])
-    (project / 'local.properties').write_text('sdk.dir=' + str(tools / 'sdk').replace('\\', '/') + '\n', encoding='utf-8')
-    gradle = tools / 'gradle/gradle-8.9/bin/gradle.bat'
-    run_command([gradle, '-p', project, '--offline', '--no-daemon', '--console=plain', 'assembleDebug'], work, 'android-host', env)
-    return project / 'app/build/outputs/apk/debug/app-debug.apk', jdks[0]
+    (project / 'local.properties').write_text('sdk.dir=' + str(toolchain['android_sdk']).replace('\\', '/') + '\n', encoding='utf-8')
+    gradle_args = [toolchain['gradle'], '-p', project]
+    if toolchain['gradle_offline']:
+        gradle_args.append('--offline')
+    gradle_args.extend(['--no-daemon', '--console=plain', 'assembleDebug'])
+    run_command(gradle_args, work, 'android-host', env)
+    return project / 'app/build/outputs/apk/debug/app-debug.apk', toolchain['java']
 
 
 def announcement_prefab(config, work):
@@ -322,16 +327,16 @@ def assemble(config, resume=False):
         from .apk_format import build
         stage('compose-apk', lambda: build(config['client19'], host, config['native'],
             work / 'unsigned.apk', work / 'embedded', prefab, supplemental_root / 'images/launcher/app-icon.png'))
-        tools = config['tools_root'] / 'sdk/build-tools/35.0.0'
+        toolchain = resolve_toolchain(config['tools_root'], config)
         env = os.environ.copy()
-        env['JAVA_HOME'] = str(java.parents[1])
-        stage('zipalign', lambda: run_command([tools / 'zipalign.exe', '-f', '-p', '4',
+        env['JAVA_HOME'] = str(java.parent.parent.resolve())
+        stage('zipalign', lambda: run_command([toolchain['zipalign'], '-f', '-p', '4',
             work / 'unsigned.apk', work / 'aligned.apk'], work, 'zipalign', env))
-        stage('sign', lambda: run_command([tools / 'apksigner.bat', 'sign', '--ks', config['keystore'],
+        stage('sign', lambda: run_command([toolchain['apksigner'], 'sign', '--ks', config['keystore'],
             '--ks-key-alias', config['key_alias'], '--ks-pass', 'env:BH3_KEYSTORE_PASSWORD',
             '--key-pass', 'env:BH3_KEY_PASSWORD', '--out', work / 'BH2017-LOCRENASCI-test.apk',
             work / 'aligned.apk'], work, 'sign', env))
-        stage('verify-signature', lambda: run_command([tools / 'apksigner.bat', 'verify', '--verbose',
+        stage('verify-signature', lambda: run_command([toolchain['apksigner'], 'verify', '--verbose',
             '--print-certs', work / 'BH2017-LOCRENASCI-test.apk'], work, 'verify-signature', env))
         apk = work / 'BH2017-LOCRENASCI-test.apk'
         with zipfile.ZipFile(apk) as package:
