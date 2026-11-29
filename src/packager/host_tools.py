@@ -17,12 +17,12 @@ def _configured_path(config, key):
     return Path(value).expanduser() if value else None
 
 
-def _require_file(path, label, executable, windows):
+def _require_file(path, label, executable, windows, follow_symlinks=True):
     if not path.is_file():
         raise BuildError(label + ' is missing: ' + str(path))
     if executable and not windows and not os.access(path, os.X_OK):
         raise BuildError(label + ' is not executable: ' + str(path))
-    return path.resolve()
+    return path.resolve() if follow_symlinks else Path(os.path.abspath(path))
 
 
 def _first_file(candidates, label, executable, windows):
@@ -85,10 +85,10 @@ def _resolve_gradle(tools_root, config, windows, environ):
 def _resolve_build_python(tools_root, config, windows, environ):
     configured = _configured_path(config, 'build_python')
     if configured:
-        return _require_file(configured, 'build Python 3.11', True, windows)
+        return _require_file(configured, 'build Python 3.11', True, windows, follow_symlinks=False)
     for name in ('BH3_BUILD_PYTHON', 'SERVER19_BUILD_PYTHON'):
         if environ.get(name):
-            return _require_file(Path(environ[name]).expanduser(), name, True, windows)
+            return _require_file(Path(environ[name]).expanduser(), name, True, windows, follow_symlinks=False)
     candidates = (
         (tools_root / 'python311/tools/python.exe', tools_root / 'python311/python.exe',
          tools_root / 'python311/bin/python3.11') if windows else
@@ -97,10 +97,10 @@ def _resolve_build_python(tools_root, config, windows, environ):
     )
     candidate = next((path for path in candidates if path.is_file()), None)
     if candidate:
-        return _require_file(candidate, 'build Python 3.11', True, windows)
+        return _require_file(candidate, 'build Python 3.11', True, windows, follow_symlinks=False)
     found = shutil.which('python3.11', path=environ.get('PATH'))
     if found:
-        return _require_file(Path(found), 'build Python 3.11', True, windows)
+        return _require_file(Path(found), 'build Python 3.11', True, windows, follow_symlinks=False)
     raise BuildError('Python 3.11 for Chaquopy was not found. Set build_python in the build config.')
 
 

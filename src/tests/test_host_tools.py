@@ -60,7 +60,10 @@ class HostToolTests(unittest.TestCase):
         android_sdk = self.root / 'custom-sdk'
         java = self.touch('custom-jdk/bin/java', executable=True)
         gradle = self.touch('custom-gradle/bin/gradle', executable=True)
-        python = self.touch('custom-python/bin/python3.11', executable=True)
+        base_python = self.touch('python/bin/python3.11', executable=True)
+        python = self.root / 'venv/bin/python'
+        python.parent.mkdir(parents=True)
+        python.symlink_to(base_python)
         zipalign = self.touch('custom-tools/zipalign', executable=True)
         apksigner = self.touch('custom-tools/apksigner', executable=True)
         (android_sdk / 'build-tools/35.0.0').mkdir(parents=True)
@@ -77,7 +80,7 @@ class HostToolTests(unittest.TestCase):
         self.assertEqual(tools['android_sdk'], android_sdk.resolve())
         self.assertEqual(tools['java'], java.resolve())
         self.assertEqual(tools['gradle'], gradle.resolve())
-        self.assertEqual(tools['build_python'], python.resolve())
+        self.assertEqual(tools['build_python'], Path(os.path.abspath(python)))
         self.assertEqual(tools['zipalign'], zipalign.resolve())
         self.assertEqual(tools['apksigner'], apksigner.resolve())
 
