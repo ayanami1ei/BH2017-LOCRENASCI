@@ -1,0 +1,25 @@
+name: bh2017-locrenasci
+
+services:
+  builder:
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: bh2017-locrenasci-builder:local
+    init: true
+    working_dir: /workspace
+    user: "${BH3_UID:-1000}:${BH3_GID:-1000}"
+    environment:
+      BH3_KEYSTORE_PASSWORD: "${BH3_KEYSTORE_PASSWORD:?Set BH3_KEYSTORE_PASSWORD}"
+      BH3_KEY_PASSWORD: "${BH3_KEY_PASSWORD:?Set BH3_KEY_PASSWORD}"
+      ANDROID_USER_HOME: /cache/android-user
+      GRADLE_USER_HOME: /cache/gradle-user
+    volumes:
+      - ..:/workspace:ro
+      - "${BH3_INPUTS:-../inputs}:/inputs:ro"
+      - "${BH3_WORK:-../work}:/work"
+      - "${BH3_DIST:-../dist}:/dist"
+      - "${BH3_KEYS:-../keys}:/keys:ro"
+      - "${BH3_CACHE:-../cache/docker}:/cache"
+      - "${BH3_CONFIG:-./config.example.json}:/config/build.json:ro"

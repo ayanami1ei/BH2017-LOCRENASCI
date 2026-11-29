@@ -68,6 +68,7 @@
 | --- | --- |
 | **使用 Windows 图形构建器（推荐）** | 先导入构建主包，再选择客户端、资源与工具，生成 APK 和视频包，见 [桌面构建器](docs/desktop-builder.md) |
 | **使用命令行和生成脚本** | 按需恢复表单、生成运行数据或组装 APK（`python -m packager`），见 [构建与输入](docs/build.md) 与 [打包器接口](src/packager/README.md) |
+| **使用 Docker Linux 构建器（可选）** | 固定 Python、JDK、Android SDK 与媒体工具版本，输入和签名密钥运行时挂载，见 [Docker 构建器](docker/README.md) |
 | **自行阅读、修改与扩展源码** | 阅读 [源码与开发入口](docs/roadmap.md)，按模块修改服务端、规则、补丁或资源处理 |
 | **与 Agent 协作开发** | 将仓库作为工作目录，提供目标和输入版本；入口见 [开发约定](AGENTS.md) 与 [文档导航](docs/README.md) |
 

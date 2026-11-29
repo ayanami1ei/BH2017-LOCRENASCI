@@ -74,6 +74,8 @@ python -B -m packager build --target apk --config configs/packager-original.exam
 
 命令行会按当前平台解析JDK、Gradle、Android build-tools和Chaquopy构建Python。Linux可从[`configs/packager-original-linux.example.json`](../configs/packager-original-linux.example.json)开始，显式填写`android_sdk`、`java`、`gradle`、`build_python`、`zipalign`和`apksigner`；首次准备Gradle依赖时可设`gradle_offline: false`。该路径尚待完整输入构建与实机安装验收，正式发布前应按对应版本重新验证。
 
+也可以使用[Docker Linux 构建器](../docker/README.md)。镜像固定工具链，源码只读挂载，输入、工作区、缓存和签名密钥分别挂载，不会把游戏材料烘焙进镜像。Windows图形构建器及其`tools/android`目录布局保持不变。
+
 命令行输出在所配`work_dir`中：
 
 ```text
